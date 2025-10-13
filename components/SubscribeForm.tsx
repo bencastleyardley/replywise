@@ -4,14 +4,16 @@
 import { useState } from "react";
 import Toast from "./Toast";
 
+type ToastKind = "success" | "error";
+
 export default function SubscribeForm() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; kind?: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; kind?: ToastKind } | null>(null);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     setToast(null);
@@ -21,14 +23,25 @@ export default function SubscribeForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, name, company, hp: "" }), // hp = honeypot
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json?.error || "Request failed");
+
+      const json: unknown = await res.json();
+      const ok = typeof json === "object" && json !== null && "ok" in (json as Record<string, unknown>) && (json as { ok?: unknown }).ok === true;
+
+      if (!res.ok || !ok) {
+        const errText =
+          typeof json === "object" && json !== null && "error" in (json as Record<string, unknown>)
+            ? String((json as { error?: unknown }).error)
+            : "Request failed";
+        throw new Error(errText);
+      }
+
       setToast({ msg: "Thanks! We’ll reach out soon.", kind: "success" });
       setEmail("");
       setName("");
       setCompany("");
-    } catch (err: any) {
-      setToast({ msg: err.message || "Something went wrong", kind: "error" });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Something went wrong";
+      setToast({ msg: message, kind: "error" });
     } finally {
       setLoading(false);
     }
@@ -40,14 +53,7 @@ export default function SubscribeForm() {
 
       <form onSubmit={onSubmit} className="mx-auto grid gap-3 w-full max-w-lg">
         {/* Honeypot field (should stay empty) */}
-        <input
-          type="text"
-          name="hp"
-          autoComplete="off"
-          tabIndex={-1}
-          className="hidden"
-          aria-hidden="true"
-        />
+        <input type="text" name="hp" autoComplete="off" tabIndex={-1} className="hidden" aria-hidden="true" />
 
         <div>
           <label className="block text-sm text-neutral-700">Email</label>
@@ -84,17 +90,11 @@ export default function SubscribeForm() {
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-2 rounded-xl bg-neutral-900 text-white px-4 py-2 disabled:opacity-60"
-        >
+        <button type="submit" disabled={loading} className="mt-2 rounded-xl bg-neutral-900 text-white px-4 py-2 disabled:opacity-60">
           {loading ? "Submitting…" : "Get my 10 free replies"}
         </button>
 
-        <p className="text-xs text-neutral-500">
-          No spam. We’ll only contact you about your setup.
-        </p>
+        <p className="text-xs text-neutral-500">No spam. We’ll only contact you about your setup.</p>
       </form>
     </>
   );
